@@ -104,7 +104,7 @@ public abstract class ExampleGLTFBase : ExampleBase
     {
     }
 
-    protected enum GLTFMaterialType { Clearcoat, Sheen, Transmission, Specular }
+    protected enum GLTFMaterialType { Clearcoat, Sheen, Transmission, Specular, MetallicRoughness }
 
     protected abstract string ModelPath { get; }
     protected abstract string ExampleName { get; }
@@ -124,6 +124,7 @@ public abstract class ExampleGLTFBase : ExampleBase
         GLTFMaterialType.Sheen => "Shaders/example_sheen.wgsl",
         GLTFMaterialType.Transmission => "Shaders/example_transmission.wgsl",
         GLTFMaterialType.Specular => "Shaders/example_specular.wgsl",
+        GLTFMaterialType.MetallicRoughness => "Shaders/example_gltf_pbr.wgsl",
         _ => throw new ArgumentOutOfRangeException(),
     };
 
@@ -192,6 +193,7 @@ public abstract class ExampleGLTFBase : ExampleBase
             material.NormalTexture, material.OcclusionTexture, material.EmissiveTexture];
         return MaterialType switch
         {
+            GLTFMaterialType.MetallicRoughness => common,
             GLTFMaterialType.Clearcoat => [..common, material.Clearcoat.Texture, material.Clearcoat.RoughnessTexture, material.Clearcoat.NormalTexture],
             GLTFMaterialType.Sheen => [..common, material.Sheen.ColorTexture, material.Sheen.RoughnessTexture],
             GLTFMaterialType.Specular => [..common, material.Sheen.ColorTexture, material.Sheen.RoughnessTexture,
@@ -363,11 +365,17 @@ public abstract class ExampleGLTFBase : ExampleBase
             NormalUV = (uint)material.NormalTexture.TexCoord,
             OcclusionUV = (uint)material.OcclusionTexture.TexCoord,
             EmissiveUV = (uint)material.EmissiveTexture.TexCoord,
-            AlphaMode = material.AlphaMode, TargetSrgb = SurfaceFormat().IsSRGB() ? 1u : 0u,
+            AlphaMode = material.AlphaMode,
+            // The plain PBR shader also supports a linear HDR target for emission readback.
+            TargetSrgb = SurfaceFormat().IsSRGB() ||
+                (MaterialType == GLTFMaterialType.MetallicRoughness && SurfaceFormat() == WGPUTextureFormat.RGBA16Float) ? 1u : 0u,
         };
         Vector4 effect;
         switch (MaterialType)
         {
+            case GLTFMaterialType.MetallicRoughness:
+                effect = new Vector4(material.Transmission.Ior, 0, 0, 0);
+                break;
             case GLTFMaterialType.Clearcoat:
                 effect = new Vector4(material.Clearcoat.Factor, material.Clearcoat.Roughness,
                     material.Clearcoat.NormalScale, material.Clearcoat.NormalTexture.Image != null ? 1 : 0);

@@ -23,7 +23,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
         Vector4 EmissiveAlphaCutoff, uint AlphaMode, bool DoubleSided,
         TextureData BaseColorTexture, TextureData MetallicRoughnessTexture, TextureData NormalTexture,
         TextureData OcclusionTexture, TextureData EmissiveTexture,
-        Vector4 SpecularGlossinessFactor, bool SpecularGlossiness, ClearcoatData Clearcoat, SheenData Sheen, TransmissionData Transmission, SpecularData Specular);
+        Vector4 SpecularGlossinessFactor, bool SpecularGlossiness, ClearcoatData Clearcoat, SheenData Sheen, TransmissionData Transmission, SpecularData Specular, float EmissiveStrength);
 
     internal sealed record ClearcoatData(float Factor, float Roughness, float NormalScale,
         TextureData Texture, TextureData RoughnessTexture, TextureData NormalTexture);
@@ -112,7 +112,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
             foreach (string extension in model.ExtensionsRequired ?? [])
                 if (extension is not ("KHR_materials_pbrSpecularGlossiness" or "KHR_materials_clearcoat"
                     or "KHR_materials_sheen" or "KHR_texture_transform"
-                    or "KHR_materials_transmission" or "KHR_materials_ior" or "KHR_materials_volume" or "KHR_materials_specular"))
+                    or "KHR_materials_transmission" or "KHR_materials_ior" or "KHR_materials_volume" or "KHR_materials_specular" or "KHR_materials_emissive_strength"))
                     throw new NotSupportedException($"Unsupported required glTF extension: {extension}.");
             using var document = JsonDocument.Parse(text);
             var loader = new Loader(resources, path[..(path.LastIndexOf('/') + 1)], model, document.RootElement.Clone());
@@ -290,11 +290,13 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
             var specular = Array("specularFactor");
             var factor = specGloss ? Array("diffuseFactor") : pbr?.BaseColorFactor;
             var emissive = material?.EmissiveFactor;
+            float emissiveStrength = Number(Property(extensions, "KHR_materials_emissive_strength"), "emissiveStrength", 1);
+            var emissiveColor = emissive == null ? Vector3.Zero : new Vector3(emissive[0], emissive[1], emissive[2]);
             var data = new MaterialData(
                 factor == null ? Vector4.One : new Vector4(factor[0], factor[1], factor[2], factor[3]),
                 new Vector4(pbr?.MetallicFactor ?? 1, pbr?.RoughnessFactor ?? 1,
                     material?.NormalTexture?.Scale ?? 1, material?.OcclusionTexture?.Strength ?? 1),
-                new Vector4(emissive == null ? Vector3.Zero : new Vector3(emissive[0], emissive[1], emissive[2]), material?.AlphaCutoff ?? 0.5f),
+                new Vector4(emissiveColor * emissiveStrength, material?.AlphaCutoff ?? 0.5f),
                 material?.AlphaMode.Equals(glTFLoader.Schema.Material.AlphaModeEnum.MASK) == true ? 1u :
                     material?.AlphaMode.Equals(glTFLoader.Schema.Material.AlphaModeEnum.BLEND) == true ? 2u : 0u,
                 material?.DoubleSided ?? false,
@@ -322,7 +324,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
                 new SpecularData(Number(specularExtension, "specularFactor", 1),
                     specularColor.ValueKind == JsonValueKind.Array
                         ? new Vector3(specularColor[0].GetSingle(), specularColor[1].GetSingle(), specularColor[2].GetSingle()) : Vector3.One,
-                    await ExtensionTexture(specularExtension, "specularTexture"), await ExtensionTexture(specularExtension, "specularColorTexture")));
+                    await ExtensionTexture(specularExtension, "specularTexture"), await ExtensionTexture(specularExtension, "specularColorTexture")), emissiveStrength);
             return new GltfModel(vertices, indices, data);
 
             async Task<TextureData> LoadTexture(int? index, int texCoord, JsonElement info = default)
