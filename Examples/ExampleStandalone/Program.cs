@@ -84,10 +84,10 @@ public static unsafe class WebGPUTexturedQuad
 		} //Get device
 
 		IWebGpuView webGpuView = new WebGpuSdlView(_Window);
-		_Example = new ExampleSpecular(_Instance, _Device, webGpuView, _SurfaceCapabilities, _Surface, new ResourcesProvider());
+		_Example = new ExampleAnalyticalLight(_Instance, _Device, webGpuView, _SurfaceCapabilities, _Surface, new ResourcesProvider());
 		_Example.OnLoad().Wait();
 		webGpuView.Render += _Example.WindowOnRender;
-		webGpuView.FramebufferResize += _Example.FramebufferResize;
+		webGpuView.FramebufferResize += _Example.FramebufferResize;	
 	}
 
 	private static void WindowClosing()

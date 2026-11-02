@@ -35,6 +35,11 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
 
     internal sealed record SpecularData(float Factor, Vector3 Color, TextureData Texture, TextureData ColorTexture);
 
+    internal enum LightType { Directional, Point, Spot }
+    internal sealed record PunctualLight(LightType Type, Vector3 Color, float Intensity, float Range,
+        float InnerCone, float OuterCone, Matrix4x4 Transform);
+    internal sealed record SceneData(SceneMesh[] Meshes, PunctualLight[] Lights);
+
     internal sealed record SceneMesh(GltfModel Model, Matrix4x4 Transform);
     [StructLayout(LayoutKind.Sequential)]
     internal struct Vertex
@@ -55,17 +60,21 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
     }
 
     public static async Task<SceneMesh[]> LoadSceneAsync(IResourcesProvider resources, string path)
+        => (await LoadSceneWithLightsAsync(resources, path)).Meshes;
+
+    public static async Task<SceneData> LoadSceneWithLightsAsync(IResourcesProvider resources, string path)
     {
         var loader = await Loader.CreateAsync(resources, path);
         var model = loader.Model;
         if (model.Scenes == null || model.Scenes.Length == 0)
             throw new InvalidDataException("The glTF model has no scene.");
         var result = new List<SceneMesh>();
+        var lights = new List<PunctualLight>();
         var ancestors = new HashSet<int>();
         var meshes = new Dictionary<(int, int), GltfModel>();
         foreach (int node in model.Scenes[model.Scene ?? 0].Nodes ?? [])
             await Visit(node, Matrix4x4.Identity);
-        return result.ToArray();
+        return new SceneData(result.ToArray(), lights.ToArray());
 
         async Task Visit(int index, Matrix4x4 parent)
         {
@@ -86,6 +95,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
                     * Matrix4x4.CreateTranslation(t == null ? Vector3.Zero : new Vector3(t[0], t[1], t[2]));
             }
             var world = local * parent; // System.Numerics uses row vectors.
+            if (loader.ReadLight(index, world) is { } light) lights.Add(light);
             if (node.Mesh is { } mesh)
                 for (int i = 0; i < model.Meshes[mesh].Primitives.Length; i++)
                 {
@@ -102,6 +112,33 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
     {
         public Gltf Model => model;
         public bool HasNodeMatrix(int index) => json.GetProperty("nodes")[index].TryGetProperty("matrix", out _);
+        public PunctualLight? ReadLight(int node, Matrix4x4 transform)
+        {
+            if (!json.GetProperty("nodes")[node].TryGetProperty("extensions", out var extensions)
+                || !extensions.TryGetProperty("KHR_lights_punctual", out var reference)) return null;
+            int index = reference.GetProperty("light").GetInt32();
+            var definitions = json.GetProperty("extensions").GetProperty("KHR_lights_punctual").GetProperty("lights");
+            if ((uint)index >= definitions.GetArrayLength()) throw new InvalidDataException("Invalid glTF light index.");
+            var light = definitions[index];
+            var type = light.GetProperty("type").GetString() switch
+            {
+                "directional" => LightType.Directional, "point" => LightType.Point, "spot" => LightType.Spot,
+                _ => throw new NotSupportedException("Unknown glTF punctual light type."),
+            };
+            float Read(JsonElement value, string key, float fallback) =>
+                value.TryGetProperty(key, out var property) ? property.GetSingle() : fallback;
+            var color = light.TryGetProperty("color", out var rgb)
+                ? new Vector3(rgb[0].GetSingle(), rgb[1].GetSingle(), rgb[2].GetSingle()) : Vector3.One;
+            float inner = 0, outer = MathF.PI / 4;
+            if (light.TryGetProperty("spot", out var spot))
+            {
+                inner = Read(spot, "innerConeAngle", inner);
+                outer = Read(spot, "outerConeAngle", outer);
+            }
+            return new PunctualLight(type, color, Read(light, "intensity", 1), Read(light, "range", 0),
+                inner, outer, transform);
+        }
+
         private readonly Dictionary<string, byte[]> _uris = [];
         private byte[][] buffers = [];
 
@@ -112,7 +149,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
             foreach (string extension in model.ExtensionsRequired ?? [])
                 if (extension is not ("KHR_materials_pbrSpecularGlossiness" or "KHR_materials_clearcoat"
                     or "KHR_materials_sheen" or "KHR_texture_transform"
-                    or "KHR_materials_transmission" or "KHR_materials_ior" or "KHR_materials_volume" or "KHR_materials_specular" or "KHR_materials_emissive_strength"))
+                    or "KHR_materials_transmission" or "KHR_materials_ior" or "KHR_materials_volume" or "KHR_materials_specular" or "KHR_materials_emissive_strength" or "KHR_lights_punctual"))
                     throw new NotSupportedException($"Unsupported required glTF extension: {extension}.");
             using var document = JsonDocument.Parse(text);
             var loader = new Loader(resources, path[..(path.LastIndexOf('/') + 1)], model, document.RootElement.Clone());

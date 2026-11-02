@@ -19,6 +19,14 @@ public abstract class ExampleGLTFBase : ExampleBase
     private const WGPUTextureFormat DepthFormat = WGPUTextureFormat.Depth32Float;
 
     private GPUShaderModule _shader = null!;
+    private const int MaxLights = 32;
+    private GltfModel.PunctualLight[] _lights = [];
+    private GPUBuffer? _lightBuffer;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LightData
+    {
+        public Vector4 PositionType, DirectionRange, ColorIntensity, Cone;
+    }
     private sealed class MeshDraw
     {
         public GPURenderPipeline Pipeline = null!;
@@ -104,7 +112,7 @@ public abstract class ExampleGLTFBase : ExampleBase
     {
     }
 
-    protected enum GLTFMaterialType { Clearcoat, Sheen, Transmission, Specular, MetallicRoughness }
+    protected enum GLTFMaterialType { Clearcoat, Sheen, Transmission, Specular, MetallicRoughness, AnalyticalLight }
 
     protected abstract string ModelPath { get; }
     protected abstract string ExampleName { get; }
@@ -113,9 +121,11 @@ public abstract class ExampleGLTFBase : ExampleBase
     protected virtual Vector3 CameraTarget => Vector3.Zero;
     protected virtual float NearPlane => 0.01f;
     protected virtual float FarPlane => 100;
+    // Applied only by the analytical-light display shaders; floating-point targets stay linear.
+    protected virtual float DisplayExposure => 1;
     protected virtual Matrix4x4 ModelTransform(float time) => Matrix4x4.Identity;
 
-    private bool CaptureOpaqueBackground => MaterialType == GLTFMaterialType.Transmission;
+    private bool CaptureOpaqueBackground => MaterialType is GLTFMaterialType.Transmission or GLTFMaterialType.AnalyticalLight;
     private bool HasSheen => MaterialType is GLTFMaterialType.Sheen or GLTFMaterialType.Specular;
     private bool HasUVTransforms => MaterialType != GLTFMaterialType.Clearcoat;
     private string ShaderPath => MaterialType switch
@@ -125,6 +135,7 @@ public abstract class ExampleGLTFBase : ExampleBase
         GLTFMaterialType.Transmission => "Shaders/example_transmission.wgsl",
         GLTFMaterialType.Specular => "Shaders/example_specular.wgsl",
         GLTFMaterialType.MetallicRoughness => "Shaders/example_gltf_pbr.wgsl",
+        GLTFMaterialType.AnalyticalLight => "Shaders/example_analytical_light.wgsl",
         _ => throw new ArgumentOutOfRangeException(),
     };
 
@@ -137,7 +148,18 @@ public abstract class ExampleGLTFBase : ExampleBase
 
     private async Task LoadSceneAsync()
     {
-        var scene = await GltfModel.LoadSceneAsync(_ResourcesProvider, ModelPath);
+        var data = await GltfModel.LoadSceneWithLightsAsync(_ResourcesProvider, ModelPath);
+        var scene = data.Meshes;
+        if (MaterialType == GLTFMaterialType.AnalyticalLight)
+        {
+            _lights = data.Lights;
+            if (_lights.Length > MaxLights) throw new NotSupportedException($"At most {MaxLights} punctual lights are supported.");
+            _lightBuffer = _device.CreateBuffer(new GPUBufferDescriptor
+            {
+                Label = $"{ExampleName}: punctual lights", Size = 16 + MaxLights * 64,
+                Usage = WGPUBufferUsage.Uniform | WGPUBufferUsage.CopyDst,
+            });
+        }
         string code = await _ResourcesProvider.LoadTextAsync(ShaderPath);
         if (string.IsNullOrWhiteSpace(code)) throw new ArgumentException($"{ExampleName} shader source must not be empty.");
         _shader = _device.CreateShaderModule(new GPUShaderModuleDescriptor { Code = code });
@@ -158,7 +180,8 @@ public abstract class ExampleGLTFBase : ExampleBase
                 MinFilter = WGPUFilterMode.Linear, MagFilter = WGPUFilterMode.Linear,
                 MipmapFilter = WGPUMipmapFilterMode.Linear, LodMaxClamp = 32,
             });
-            string copyCode = await _ResourcesProvider.LoadTextAsync("Shaders/example_transmission_background.wgsl");
+            string copyCode = await _ResourcesProvider.LoadTextAsync(MaterialType == GLTFMaterialType.AnalyticalLight
+                ? "Shaders/example_analytical_light_background.wgsl" : "Shaders/example_transmission_background.wgsl");
             _copyShader = _device.CreateShaderModule(new GPUShaderModuleDescriptor
             {
                 Code = copyCode,
@@ -169,7 +192,8 @@ public abstract class ExampleGLTFBase : ExampleBase
                 Vertex = new GPUVertexState { Module = _copyShader, EntryPoint = "vs_main" },
                 Fragment = new GPUFragmentState
                 {
-                    Module = _copyShader, EntryPoint = SurfaceFormat().IsSRGB() ? "fs_linear" : "fs_gamma",
+                    Module = _copyShader, EntryPoint = SurfaceFormat().IsSRGB() ||
+                        (MaterialType == GLTFMaterialType.AnalyticalLight && SurfaceFormat() == WGPUTextureFormat.RGBA16Float) ? "fs_linear" : "fs_gamma",
                     Targets = [new GPUColorTargetState { Format = SurfaceFormat(), WriteMask = WGPUColorWriteMask.All }],
                 },
             });
@@ -198,7 +222,7 @@ public abstract class ExampleGLTFBase : ExampleBase
             GLTFMaterialType.Sheen => [..common, material.Sheen.ColorTexture, material.Sheen.RoughnessTexture],
             GLTFMaterialType.Specular => [..common, material.Sheen.ColorTexture, material.Sheen.RoughnessTexture,
                 material.Specular.Texture, material.Specular.ColorTexture],
-            GLTFMaterialType.Transmission => [..common, material.Transmission.Texture, material.Transmission.ThicknessTexture],
+            GLTFMaterialType.Transmission or GLTFMaterialType.AnalyticalLight => [..common, material.Transmission.Texture, material.Transmission.ThicknessTexture],
             _ => throw new ArgumentOutOfRangeException(),
         };
     }
@@ -323,6 +347,8 @@ public abstract class ExampleGLTFBase : ExampleBase
             };
             if (HasUVTransforms)
                 frameEntries.Add(new WGPUBindGroupEntry { binding = 2, buffer = draw.UvBuffer, size = draw.UvBuffer.Size });
+            if (_lightBuffer != null)
+                frameEntries.Add(new WGPUBindGroupEntry { binding = 3, buffer = _lightBuffer, size = _lightBuffer.Size });
             draw.BindGroup = _device.CreateBindGroup(new GPUBindGroupDescriptor { Layout = frameLayout, Entries = frameEntries.ToArray() });
             Span<WGPUBindGroupEntry> entries = stackalloc WGPUBindGroupEntry[sources.Length * 2];
             for (int i = 0; i < sources.Length; i++)
@@ -366,9 +392,9 @@ public abstract class ExampleGLTFBase : ExampleBase
             OcclusionUV = (uint)material.OcclusionTexture.TexCoord,
             EmissiveUV = (uint)material.EmissiveTexture.TexCoord,
             AlphaMode = material.AlphaMode,
-            // The plain PBR shader also supports a linear HDR target for emission readback.
+            // PBR and analytical lighting also support a linear HDR output.
             TargetSrgb = SurfaceFormat().IsSRGB() ||
-                (MaterialType == GLTFMaterialType.MetallicRoughness && SurfaceFormat() == WGPUTextureFormat.RGBA16Float) ? 1u : 0u,
+                (MaterialType is GLTFMaterialType.MetallicRoughness or GLTFMaterialType.AnalyticalLight && SurfaceFormat() == WGPUTextureFormat.RGBA16Float) ? 1u : 0u,
         };
         Vector4 effect;
         switch (MaterialType)
@@ -400,6 +426,7 @@ public abstract class ExampleGLTFBase : ExampleBase
                     Specular = new Vector4(material.Specular.Color, material.Specular.Factor),
                     Optics = new Vector4(material.Transmission.Ior, 0, 0, 0),
                 });
+            case GLTFMaterialType.AnalyticalLight:
             case GLTFMaterialType.Transmission:
                 effect = new Vector4(material.Transmission.Factor, material.Transmission.Ior, material.Transmission.Thickness,
                     float.IsPositiveInfinity(material.Transmission.AttenuationDistance) ? 0 : material.Transmission.AttenuationDistance);
@@ -494,6 +521,31 @@ public abstract class ExampleGLTFBase : ExampleBase
     protected unsafe void RenderFrame(GPUTextureView view, GPUTextureView depth, uint width, uint height, float time)
     {
         var rotation = ModelTransform(time);
+        if (_lightBuffer != null)
+        {
+            // Keep scene lights in the same world space as the meshes, including the example transform.
+            Span<byte> bytes = stackalloc byte[16 + MaxLights * 64];
+            bytes.Clear();
+            MemoryMarshal.Write(bytes, (uint)_lights.Length);
+            float exposure = SurfaceFormat() == WGPUTextureFormat.RGBA16Float ? 0 : DisplayExposure;
+            MemoryMarshal.Write(bytes[4..], exposure);
+            var packed = MemoryMarshal.Cast<byte, LightData>(bytes[16..]);
+            for (int i = 0; i < _lights.Length; i++)
+            {
+                var light = _lights[i];
+                var world = light.Transform * rotation;
+                var direction = Vector3.TransformNormal(-Vector3.UnitZ, world);
+                direction = direction.LengthSquared() > 1e-12f ? Vector3.Normalize(direction) : -Vector3.UnitZ;
+                packed[i] = new LightData
+                {
+                    PositionType = new Vector4(world.Translation, (float)light.Type),
+                    DirectionRange = new Vector4(direction, light.Range),
+                    ColorIntensity = new Vector4(light.Color, light.Intensity),
+                    Cone = new Vector4(MathF.Cos(light.InnerCone), MathF.Cos(light.OuterCone), 0, 0),
+                };
+            }
+            fixed (byte* pointer = bytes) _device.Queue.WriteBuffer(_lightBuffer, 0, pointer, (nuint)bytes.Length);
+        }
         var camera = CameraPosition;
         var cameraView = Matrix4x4.CreateLookAt(camera, CameraTarget, Vector3.UnitY);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 4, (float)width / height, NearPlane, FarPlane);
@@ -526,7 +578,7 @@ public abstract class ExampleGLTFBase : ExampleBase
                 ColorAttachments = [new WGPURenderPassColorAttachment
                 {
                     view = _backgroundAttachment!, loadOp = WGPULoadOp.Clear, storeOp = WGPUStoreOp.Store,
-                    clearValue = new WGPUColor { r = 1, g = 1, b = 1, a = 1 }, depthSlice = DepthSliceUndefined,
+                    clearValue = new WGPUColor { r = 1, g = 1, b = 1, a = _lightBuffer == null ? 1 : 0 }, depthSlice = DepthSliceUndefined,
                 }],
                 DepthStencilAttachment = ref depthAttachment,
             });
@@ -538,7 +590,7 @@ public abstract class ExampleGLTFBase : ExampleBase
         _mipmaps.Generate(_background!);
         using (var encoder = _device.CreateCommandEncoder())
         {
-            // Convert the linear HDR opaque capture to the output surface exactly once.
+            // Present the linear HDR capture; apply display conversion exactly once.
             using (var pass = encoder.BeginRenderPass(new GPURenderPassDescriptor
             {
                 ColorAttachments = [new WGPURenderPassColorAttachment
@@ -623,7 +675,16 @@ public abstract class ExampleGLTFBase : ExampleBase
             Usage = WGPUTextureUsage.RenderAttachment,
         });
         using (var layout = _copyPipeline.GetBindGroupLayout(0))
-            _copyGroup = BackgroundGroup(layout);
+        {
+            var entries = new List<WGPUBindGroupEntry>
+            {
+                new() { binding = 0, textureView = _backgroundView! },
+                new() { binding = 1, sampler = _backgroundSampler },
+            };
+            if (_lightBuffer != null)
+                entries.Add(new WGPUBindGroupEntry { binding = 2, buffer = _lightBuffer, size = _lightBuffer.Size });
+            _copyGroup = _device.CreateBindGroup(new GPUBindGroupDescriptor { Layout = layout, Entries = entries.ToArray() });
+        }
         foreach (var draw in _draws.Where(d => d.Transmissive))
         {
             using var layout = draw.Pipeline.GetBindGroupLayout(3);
@@ -659,6 +720,7 @@ public abstract class ExampleGLTFBase : ExampleBase
             draw.BackgroundBindGroup?.Dispose();
         }
         _draws.Clear();
+        _lightBuffer?.Dispose();
         _shader?.Dispose();
         _copyGroup?.Dispose(); _copyPipeline?.Dispose(); _copyShader?.Dispose(); _backgroundSampler?.Dispose();
         _backgroundView?.Dispose(); _backgroundAttachment?.Dispose(); _background?.Dispose(); _mipmaps?.Dispose();
