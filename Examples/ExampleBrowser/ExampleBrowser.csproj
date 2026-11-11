@@ -18,10 +18,10 @@
     
     <ItemGroup>
         <PackageReference Include="Blazor.Extensions.Canvas" Version="1.1.1" />
-        <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="11.0.0-rc.2.26504.105" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0-rc.2.26504.105" />
-        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.0-rc.2.26504.105" PrivateAssets="all" />
-        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.156.0-preview.1.26512.10" />
+        <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.0" PrivateAssets="all" />
+        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.156.0" />
     </ItemGroup>
 
     <ItemGroup>
