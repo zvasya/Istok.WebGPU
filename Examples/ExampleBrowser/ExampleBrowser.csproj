@@ -5,11 +5,17 @@
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <WasmBuildNative>true</WasmBuildNative>
+        <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+        <StaticWebAssetSpaFallbackEnabled>false</StaticWebAssetSpaFallbackEnabled>
+        <WasmEnableThreads>true</WasmEnableThreads>
         <WasmCachePath>$(MSBuildProjectDirectory)/obj/emscripten-cache</WasmCachePath>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
         <RootNamespace>ExampleBrowser</RootNamespace>
-        
+        <!-- if you didn't plan to use SkiaSharp (SkiaSharp.NativeAssets.WebAssembly), uncomment these lines -->
+<!--        <EmccExtraCFlags>$(EmccExtraCFlags) &#45;&#45;use-port=emdawnwebgpu</EmccExtraCFlags>-->
+<!--        <EmccExtraLDFlags>$(EmccExtraLDFlags) &#45;&#45;use-port=emdawnwebgpu -sASSERTIONS=0 -sGLOBAL_BASE=1024</EmccExtraLDFlags>-->
+        <EmccExtraLDFlags>$(EmccExtraLDFlags) -sASSERTIONS=0 -sGLOBAL_BASE=1024</EmccExtraLDFlags>
     </PropertyGroup>
 
     <ItemGroup>
@@ -17,11 +23,12 @@
     </ItemGroup>
     
     <ItemGroup>
+        <PackageReference Include="Microsoft.NET.WebAssembly.Threading" Version="11.0.0" />
         <PackageReference Include="Blazor.Extensions.Canvas" Version="1.1.1" />
         <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="11.0.0" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.0" PrivateAssets="all" />
-        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.156.0" />
+        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.158.0-preview.2.26560.5" />
     </ItemGroup>
 
     <ItemGroup>
