@@ -42,7 +42,7 @@ public sealed class SceneDelegate : UIResponder, IUIWindowSceneDelegate
                 RequiredLimits = ref limits
             }).GetAwaiter().GetResult();
 
-            _example = new ExampleEcsHurricane(_instance, _device, _view,
+            _example = new ExampleEcsHurricaneMultithreaded(_instance, _device, _view,
                 _surface.GetCapabilities(_adapter), _surface, new ResourcesProvider());
             _example.OnLoad().GetAwaiter().GetResult();
             _view.Render += _example.WindowOnRender;

@@ -1,14 +1,24 @@
 using System.Numerics;
 using DefaultEcs;
 using DefaultEcs.System;
+using DefaultEcs.Threading;
 
 namespace Examples.EcsHurricane;
 
 /// <summary>Evaluates transforms from initial parameters and absolute time in seconds.</summary>
-public sealed class HurricaneSystem(EntitySet entities) : AEntitySetSystem<float>(entities, useBuffer: false)
+public sealed class HurricaneSystem : AEntitySetSystem<float>
 {
     public const float HurricaneHeight = 140.0f;
     public const float CubeSize = 0.55f;
+
+    public HurricaneSystem(EntitySet entities) : base(entities, useBuffer: false)
+    {
+    }
+
+    public HurricaneSystem(EntitySet entities, IParallelRunner runner)
+        : base(entities, runner, minEntityCountByRunnerIndex: 1_000)
+    {
+    }
 
     protected override void Update(float time, in Entity entity)
     {

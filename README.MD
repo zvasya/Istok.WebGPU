@@ -38,7 +38,45 @@ The browser can use either of the following WebGPU implementations:
 
 * **From `SkiaSharp.NativeAssets.WebAssembly`:** Package **4.156.0-preview.1.26512.10** includes Emdawn **v20260624.223603** (revision `11ab3f92ed451db8c1e1366abcddd9c202e0738d`). The package integrates its bundled WebGPU implementation through its build targets; use this instead of enabling the workload port above. This is the variant used by `Examples/ExampleBrowser`.
 
+### Canvas ownership with WebAssembly threads
+
+`WebGPUCanvas.Initialize()` transfers the canvas to the calling .NET worker when threading is enabled, and waits for that worker to register it with Emdawn. Await initialization before creating the surface, and create/use WebGPU objects on that same worker. The default surface selector is `#canvas`; for a custom `CanvasId`, pass the matching selector to `CreateWebGPUSurfaceBrowser(selector)`.
+
+The browser executable must link the canvas bridge and enable OffscreenCanvas support (adjust the bridge path for your project):
+
+```xml
+<PropertyGroup>
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sASSERTIONS=0 -sGLOBAL_BASE=1024 -sOFFSCREENCANVAS_SUPPORT=1</EmccExtraLDFlags>
+</PropertyGroup>
+<ItemGroup>
+    <Content Include="../../Istok.WebGPU.View.Browser/Native/webgpu_canvas.js"
+             Kind="js-library" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+</ItemGroup>
+<Target Name="RegisterWebGPUCanvasPInvokeModule" BeforeTargets="_GenerateManagedToNative">
+    <ItemGroup>
+        <_WasmPInvokeModules Include="istok_webgpu_canvas" />
+    </ItemGroup>
+</Target>
+```
+
+Resize requests are applied to the OffscreenCanvas in its worker before notifying managed code. After transfer, the UI thread must not set the DOM canvas's `width` or `height`. Disposing the component stops animation callbacks, removes event listeners, and releases the worker's canvas registration. The bridge currently uses the .NET 11/Emscripten `Module.PThread.pthreads` registry to address the worker.
+
 ---
+
+## Publishing the browser example
+
+Publish from the repository root, then serve the resulting static files with the headers required for WebAssembly threads:
+
+```sh
+dotnet publish Examples/ExampleBrowser/ExampleBrowser.csproj -c Release -p:RunAOTCompilation=true
+dotnet-serve --directory Examples/ExampleBrowser/bin/Release/net11.0/publish/wwwroot \
+    --headers "Cross-Origin-Opener-Policy: same-origin" \
+    --headers "Cross-Origin-Embedder-Policy: require-corp"
+```
+
+`wwwroot/index.html` must contain `<script type="importmap"></script>` before the Blazor bootstrap script. With `OverrideHtmlAssetPlaceholders=true`, the SDK fills this map with the published module filenames, including the fingerprinted `dotnet.js`. The bootstrap script also uses the SDK's `#[.{fingerprint}]` placeholder. Development-server routes can otherwise conceal missing mappings that fail on a plain static server.
+
+Open the local server URL and verify `crossOriginIsolated === true` in the browser console. Outside localhost, use HTTPS so WebGPU and shared memory are available. Republish after changing the HTML and reload without cached assets.
 
 ## Project Architecture
 

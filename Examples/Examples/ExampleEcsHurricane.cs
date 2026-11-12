@@ -12,7 +12,7 @@ using static Istok.WebGPU.LowLevel.WebGPUNative;
 
 namespace Examples;
 
-public sealed class ExampleEcsHurricane : ExampleBase
+public class ExampleEcsHurricane : ExampleBase
 {
     public const int NumCubes = 100_000;
     private const WGPUTextureFormat DepthFormat = WGPUTextureFormat.Depth32Float;
@@ -139,9 +139,11 @@ public sealed class ExampleEcsHurricane : ExampleBase
             entity.Set(new WorldPosition { Value = Matrix4x4.Identity });
         }
         _entities = _world.GetEntities().With<StartParams>().With<WorldPosition>().AsSet();
-        _hurricane = new HurricaneSystem(_entities);
+        _hurricane = CreateHurricaneSystem(_entities);
         _hurricane.Update(0.0f);
     }
+
+    protected virtual HurricaneSystem CreateHurricaneSystem(EntitySet entities) => new(entities);
 
     private WGPUTextureFormat SurfaceFormat() =>
         _SurfaceCapabilities.Formats.FirstOrDefault(format => !format.IsSRGB(), _SurfaceCapabilities.Formats[0]);
@@ -195,6 +197,8 @@ public sealed class ExampleEcsHurricane : ExampleBase
         using var texture = new GPUTexture(surfaceTexture.texture, null);
         using var view = texture.CreateView();
         float time = (float)_timer.Elapsed.TotalSeconds;
+        // Update is synchronous, including when a parallel runner is used:
+        // all entity writes complete before the render thread reads their matrices.
         _hurricane.Update(time);
 
         // Gather ECS transforms into one reusable, tightly packed array (64 bytes per cube).
