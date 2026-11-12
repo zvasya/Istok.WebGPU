@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using Silk.NET.Maths;
@@ -24,7 +25,15 @@ public partial class WebGPUCanvas : ComponentBase, IAsyncDisposable, IWebGpuView
 	/// <summary>
 	/// JS Interop module used to call JavaScript
 	/// </summary>
-	private Lazy<Task<IJSObjectReference>> _moduleTask;
+	private IJSObjectReference? _module;
+	private DotNetObjectReference<WebGPUCanvas>? _selfReference;
+	private bool _initialized;
+
+	[DllImport("istok_webgpu_canvas", EntryPoint = "istok_webgpu_canvas_prepare")]
+	private static extern int PrepareCanvasThread();
+
+	[Parameter]
+	public string CanvasId { get; set; } = "canvas";
 
 	/// <summary>
 	/// Used to calculate the frames per second
@@ -76,19 +85,14 @@ public partial class WebGPUCanvas : ComponentBase, IAsyncDisposable, IWebGpuView
 	/// <returns></returns>
 	public async Task Initialize()
 	{
-		// We need to specify the .js file path relative to this code
-		_moduleTask = new(() => _jsRuntime.InvokeAsync<IJSObjectReference>(
-			"import", "./_content/Istok.WebGPU.View.Browser/WebGPUCanvas.razor.js").AsTask());
-
-
-		// Load the module
-		var module = await _moduleTask.Value;
-
-		// Initialize
-		await module.InvokeVoidAsync("initRenderJS", DotNetObjectReference.Create(this));
-
-		// Dispose the module
-		await module.DisposeAsync();
+		if (_initialized)
+			return;
+		var threadId = PrepareCanvasThread();
+		_module = await _jsRuntime.InvokeAsync<IJSObjectReference>(
+			"import", "./_content/Istok.WebGPU.View.Browser/WebGPUCanvas.razor.js");
+		_selfReference = DotNetObjectReference.Create(this);
+		await _module.InvokeVoidAsync("initRenderJS", _selfReference, _canvasRef, threadId);
+		_initialized = true;
 	}
 
 	/// <summary>
@@ -160,10 +164,17 @@ public partial class WebGPUCanvas : ComponentBase, IAsyncDisposable, IWebGpuView
 	/// <returns></returns>
 	public async ValueTask DisposeAsync()
 	{
-		if (_moduleTask != null && _moduleTask.IsValueCreated)
+		if (_module is not null)
 		{
-			var module = await _moduleTask.Value;
-			await module.DisposeAsync();
+			try
+			{
+				await _module.InvokeVoidAsync("disposeRenderJS", CanvasId);
+				await _module.DisposeAsync();
+			}
+			finally
+			{
+				_selfReference?.Dispose();
+			}
 		}
 	}
 }

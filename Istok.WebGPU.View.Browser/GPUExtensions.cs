@@ -7,7 +7,7 @@ public static class GPUExtensions
 {
 	extension(GPU gpu)
 	{
-		public unsafe GPUSurface CreateWebGPUSurfaceBrowser()
+		public unsafe GPUSurface CreateWebGPUSurfaceBrowser(string selector = "#canvas")
 		{
 			WGPUStringViewExtension.Scope scope = default;
 			WGPUSurfaceDescriptor descriptor = new WGPUSurfaceDescriptor()
@@ -19,7 +19,7 @@ public static class GPUExtensions
 				}
 			};
 
-			scope = "canvas".ToWGPUStringView(out var selectorPtr);
+			scope = selector.ToWGPUStringView(out var selectorPtr);
 			WGPUSurfaceSourceCanvasHTMLSelector canvasHtmlSelector = new WGPUSurfaceSourceCanvasHTMLSelector()
 			{
 				chain = new ChainedStruct()

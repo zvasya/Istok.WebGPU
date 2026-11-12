@@ -15,11 +15,13 @@
         <!-- if you didn't plan to use SkiaSharp (SkiaSharp.NativeAssets.WebAssembly), uncomment these lines -->
 <!--        <EmccExtraCFlags>$(EmccExtraCFlags) &#45;&#45;use-port=emdawnwebgpu</EmccExtraCFlags>-->
 <!--        <EmccExtraLDFlags>$(EmccExtraLDFlags) &#45;&#45;use-port=emdawnwebgpu -sASSERTIONS=0 -sGLOBAL_BASE=1024</EmccExtraLDFlags>-->
-        <EmccExtraLDFlags>$(EmccExtraLDFlags) -sASSERTIONS=0 -sGLOBAL_BASE=1024</EmccExtraLDFlags>
+        <EmccExtraLDFlags>$(EmccExtraLDFlags) -sASSERTIONS=0 -sGLOBAL_BASE=1024 -sOFFSCREENCANVAS_SUPPORT=1</EmccExtraLDFlags>
     </PropertyGroup>
 
     <ItemGroup>
         <EmccExportedRuntimeMethod Include="WebGPU" />
+        <Content Include="../../Istok.WebGPU.View.Browser/Native/webgpu_canvas.js" Kind="js-library"
+                 CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     </ItemGroup>
     
     <ItemGroup>
@@ -40,6 +42,7 @@
     <Target Name="RegisterWgpuNativePInvokeModule" BeforeTargets="_GenerateManagedToNative">
         <ItemGroup>
             <_WasmPInvokeModules Include="webgpu_dawn" />
+            <_WasmPInvokeModules Include="istok_webgpu_canvas" />
         </ItemGroup>
     </Target>
 
