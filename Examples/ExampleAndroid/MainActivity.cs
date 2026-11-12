@@ -59,7 +59,7 @@ public class MainActivity : SilkActivity
 		
 		IWebGpuView webGpuView = new WebGpuSdlView(window);
 		
-		_Example = new ExampleSkia(_Instance, _Device, webGpuView, _SurfaceCapabilities, _Surface,  new ResourcesProvider());
+		_Example = new ExampleEcsHurricane(_Instance, _Device, webGpuView, _SurfaceCapabilities, _Surface,  new ResourcesProvider());
 		_Example.OnLoad().Wait();
 		webGpuView.Render += _Example.WindowOnRender;
 		webGpuView.FramebufferResize += _Example.FramebufferResize;

@@ -6,6 +6,7 @@
         <ImplicitUsings>true</ImplicitUsings>
         <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
         <ValidateXcodeVersion>false</ValidateXcodeVersion>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
     
     <ItemGroup>
@@ -16,16 +17,14 @@
     </ItemGroup>
     
     <ItemGroup>
-      <PackageReference Include="Silk.NET.SDL" Version="2.23.0" />
-<!--        <PackageReference Include="Silk.NET.Input.Sdl" Version="2.23.0" />-->
-        <PackageReference Include="Silk.NET.Windowing.Sdl" Version="2.23.0"/>
+        <PackageReference Include="Silk.NET.SDL" Version="2.23.0" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\Istok.WebGPU.Native.iOS\Istok.WebGPU.Native.iOS.csproj" />
         <ProjectReference Include="..\..\Istok.SkiaSharp.NativeAssets.iOS\Istok.SkiaSharp.NativeAssets.iOS.csproj" />
         <ProjectReference Include="..\Examples\Examples.csproj" />
-        <ProjectReference Include="..\..\Istok.WebGPU.View.SDL\Istok.WebGPU.View.SDL.csproj" />
+        <ProjectReference Include="..\..\Istok.WebGPU.View\Istok.WebGPU.View.csproj" />
         <ProjectReference Include="..\..\Istok.WebGPU\Istok.WebGPU.csproj" />
     </ItemGroup>
 
