@@ -35,7 +35,7 @@
         Blazor.start({
             configureRuntime: builder => builder.withConfig({
                 pthreadPoolInitialSize: 32,
-                pthreadPoolUnusedSize: 16
+                pthreadPoolUnusedSize: 8
             })
         }).catch(console.error);
     </script>
