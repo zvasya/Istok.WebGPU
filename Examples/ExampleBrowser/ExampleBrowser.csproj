@@ -30,7 +30,7 @@
         <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" Version="11.0.0" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.0" />
         <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.0" PrivateAssets="all" />
-        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.158.0-preview.2.26560.5" />
+        <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="$(SkiaSharpVersion)" />
     </ItemGroup>
 
     <ItemGroup>

@@ -2,7 +2,6 @@
 
     <!-- Shared settings for Istok.SkiaSharp.NativeAssets.* (libSkiaSharp built with Graphite + Dawn). -->
     <PropertyGroup>
-        <SkiaSharpVersion>4.156.0-preview.1.26512.10</SkiaSharpVersion>
         <Version>$(SkiaSharpVersion).dawn.1</Version>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
