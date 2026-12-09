@@ -3,13 +3,13 @@
 Official SkiaSharp native binaries are built without `skia_use_dawn`, so
 `sk_graphite_context_make_dawn` (`SKGraphiteContext.CreateDawn`) is a stub that
 returns `NULL`. These scripts rebuild libSkiaSharp from the exact sources of
-SkiaSharp **4.156.0-preview.1.26512.10** with Dawn enabled, and ship Dawn as a
+SkiaSharp **4.159.0** with Dawn enabled, and ship Dawn as a
 separate shared library (`webgpu_dawn`) so the app and Skia share one
 `WGPUInstance`/`WGPUDevice`.
 
 | | Revision |
 |---|---|
-| SkiaSharp | mono/SkiaSharp `5417ed37972a2945e32fd999f51b277cd1f19803` (release/4.156.0-preview.1) |
+| SkiaSharp | mono/SkiaSharp `ba5e49b756852a9038d9cec881b4f02f90a954f9` (`release/4.159.0`) |
 | Skia | `zvasya/skia` tag from the repository's `skia-tag.txt` |
 | Dawn | revision from `dawn-native-version.txt`, matching Skia's `infra/bots/deps/deps_gen.go` |
 
@@ -96,8 +96,8 @@ dotnet pack Istok.SkiaSharp.NativeAssets.macOS -c Release -o nupkgs
 Replace the stock native assets, keep the managed SkiaSharp package:
 
 ```xml
-<PackageReference Include="SkiaSharp" Version="4.156.0-preview.1.26512.10" />
-<PackageReference Include="Istok.SkiaSharp.NativeAssets.macOS" Version="4.156.0-preview.1.26512.10.dawn.1" />
+<PackageReference Include="SkiaSharp" Version="4.159.0" />
+<PackageReference Include="Istok.SkiaSharp.NativeAssets.macOS" Version="4.159.0" />
 ```
 
 `Istok.WebGPU.Native.macOS` comes in as a dependency. Each
