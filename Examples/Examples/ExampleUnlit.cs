@@ -3,8 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using AssetManager;
 using Examples.Utils;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
 using Istok.WebGPU.View;
@@ -56,9 +55,9 @@ public class ExampleUnlit : ExampleBase
         if (string.IsNullOrWhiteSpace(code))
             throw new ArgumentException("Unlit shader source must not be empty.");
         _shader = _device.CreateShaderModule(new GPUShaderModuleDescriptor { Code = code });
-        using Image<Rgba32> image = model.BaseColorImage == null
-            ? new Image<Rgba32>(1, 1, new Rgba32(255, 255, 255, 255))
-            : Image.Load<Rgba32>(model.BaseColorImage);
+        using var image = model.BaseColorImage == null
+            ? TextureBitmap.CreateSolid(SKColors.White)
+            : TextureBitmap.Decode(model.BaseColorImage);
         unsafe
         {
             WGPUVertexAttribute* attributes = stackalloc WGPUVertexAttribute[]
@@ -140,16 +139,7 @@ public class ExampleUnlit : ExampleBase
                 Format = WGPUTextureFormat.RGBA8UnormSrgb,
                 Usage = WGPUTextureUsage.TextureBinding | WGPUTextureUsage.CopyDst,
             });
-            var pixels = new Rgba32[image.Width * image.Height];
-            image.CopyPixelDataTo(pixels);
-            fixed (Rgba32* pixelsPtr = pixels)
-            {
-                _device.Queue.WriteTexture(
-                    new WGPUTexelCopyTextureInfo { texture = _baseColorTexture, aspect = WGPUTextureAspect.All },
-                    pixelsPtr, (nuint)(pixels.Length * sizeof(Rgba32)),
-                    new WGPUTexelCopyBufferLayout { bytesPerRow = (uint)(image.Width * sizeof(Rgba32)), rowsPerImage = (uint)image.Height },
-                    new WGPUExtent3D { width = (uint)image.Width, height = (uint)image.Height, depthOrArrayLayers = 1 });
-            }
+            TextureBitmap.UploadRgba8(_device, _baseColorTexture, image);
             _baseColorTextureView = _baseColorTexture.CreateView();
             // DamagedHelmet uses the default glTF sampler: repeat with linear filtering.
             _sampler = _device.CreateSampler(new GPUSamplerDescriptor

@@ -2,8 +2,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 
 namespace Examples.Utils;
 
@@ -13,9 +12,9 @@ internal sealed class SampledTexture(GPUTexture texture, GPUTextureView view, GP
     public GPUTextureView View { get; } = view;
     public GPUSampler Sampler { get; } = sampler;
 
-    public static SampledTexture FromImage(GPUDevice device, GltfModel.TextureData source, bool srgb, Rgba32 fallback, MipmapGenerator mipmaps)
+    public static SampledTexture FromImage(GPUDevice device, GltfModel.TextureData source, bool srgb, SKColor fallback, MipmapGenerator mipmaps)
     {
-        using var image = source.Image == null ? new Image<Rgba32>(1, 1, fallback) : Image.Load<Rgba32>(source.Image);
+        using var image = source.Image == null ? TextureBitmap.CreateSolid(fallback) : TextureBitmap.Decode(source.Image);
         uint levels = (uint)BitOperations.Log2((uint)Math.Max(image.Width, image.Height)) + 1;
         var texture = device.CreateTexture(new GPUTextureDescriptor
         {
@@ -26,9 +25,7 @@ internal sealed class SampledTexture(GPUTexture texture, GPUTextureView view, GP
         });
         try
         {
-            var pixels = new byte[image.Width * image.Height * 4];
-            image.CopyPixelDataTo(pixels);
-            Upload(device, texture, pixels, (uint)image.Width, (uint)image.Height, 0, 0, 4);
+            TextureBitmap.UploadRgba8(device, texture, image);
             mipmaps.Generate(texture);
             int minFilter = (int?)(source.Sampler?.MinFilter) ?? 9987;
             int magFilter = (int?)(source.Sampler?.MagFilter) ?? 9729;

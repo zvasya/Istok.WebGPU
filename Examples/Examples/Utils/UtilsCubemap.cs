@@ -1,7 +1,7 @@
 using System.Numerics;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using System.Runtime.InteropServices;
+using Silk.NET.Maths;
+using SkiaSharp;
 
 namespace Examples.Utils;
 
@@ -41,36 +41,37 @@ public static class UtilsCubemap
         };
     }
 
-    public static Image<TPixel> ConvertEquirectangularMapToVerticalCross<TPixel>(Image<TPixel> b)
-        where TPixel : unmanaged, IPixel<TPixel>
+    public static SKBitmap ConvertEquirectangularMapToCubeMapFaces(SKBitmap source)
     {
-        int faceSize = b.Width / 4;
+        RequireRgba16F(source);
+        int faceSize = source.Width / 4;
+        var result = new SKBitmap(source.Info.WithSize(faceSize, faceSize * 6));
+        var sourceBytes = source.GetPixelSpan();
+        var resultBytes = result.GetPixelSpan();
+        ReadOnlySpan<Vector4D<Half>> halfPixels = MemoryMarshal.Cast<byte, Vector4D<Half>>(sourceBytes);
+        Span<Vector4D<Half>> halfResult = MemoryMarshal.Cast<byte, Vector4D<Half>>(resultBytes);
 
-        int w = faceSize * 3;
-        int h = faceSize * 4;
+        int sourceStride = source.RowBytes / source.BytesPerPixel;
+        int resultStride = result.RowBytes / result.BytesPerPixel;
 
-        var result = new Image<TPixel>(w, h);
+        // Projection indices for WebGPU face order (+X, -X, +Y, -Y, +Z, -Z).
+        ReadOnlySpan<int> facesInGpuOrder = [3, 1, 4, 5, 2, 0];
 
-        Span<Point> faceOffsets =
-        [
-            new Point(faceSize, faceSize * 3),
-            new Point(0, faceSize),
-            new Point(faceSize, faceSize),
-            new Point(faceSize * 2, faceSize),
-            new Point(faceSize, 0),
-            new Point(faceSize, faceSize * 2)
-        ];
-
-        int clampW = b.Width - 1;
-        int clampH = b.Height - 1;
+        int clampW = source.Width - 1;
+        int clampH = source.Height - 1;
 
         for (int face = 0; face != 6; face++)
         {
-            for (int i = 0; i != faceSize; i++)
+            int projectionFace = facesInGpuOrder[face];
+            int faceStartRow = face * faceSize;
+            bool rotate = face == 5;
+            for (int y = 0; y != faceSize; y++)
             {
-                for (int j = 0; j != faceSize; j++)
+                for (int x = 0; x != faceSize; x++)
                 {
-                    Vector3 p = FaceCoordsToXYZ(i, j, face, faceSize);
+                    int i = rotate ? faceSize - 1 - x : x;
+                    int j = rotate ? faceSize - 1 - y : y;
+                    Vector3 p = FaceCoordsToXYZ(i, j, projectionFace, faceSize);
                     float r = MathF.Sqrt(p.X * p.X + p.Y * p.Y);
                     float theta = MathF.Atan2(p.Y, p.X);
                     float phi = MathF.Atan2(p.Z, r);
@@ -86,33 +87,44 @@ public static class UtilsCubemap
                     float s = uf - u1;
                     float t = vf - v1;
                     // fetch 4-samples
-                    Vector4 a = b[u1, v1].ToVector4();
-                    Vector4 bb = b[u2, v1].ToVector4();
-                    Vector4 c = b[u1, v2].ToVector4();
-                    Vector4 d = b[u2, v2].ToVector4();
+                    Vector4D<float> a = halfPixels[v1 * sourceStride + u1].As<float>();
+                    Vector4D<float> b = halfPixels[v1 * sourceStride + u2].As<float>();
+                    Vector4D<float> c = halfPixels[v2 * sourceStride + u1].As<float>();
+                    Vector4D<float> d = halfPixels[v2 * sourceStride + u2].As<float>();
                     // bilinear interpolation
-                    Vector4 color = a * (1 - s) * (1 - t) + bb * s * (1 - t) + c * (1 - s) * t + d * s * t;
-                    TPixel pixel = default;
-                    pixel.FromVector4(color);
-                    result[i + faceOffsets[face].X, j + faceOffsets[face].Y] = pixel;
+                    Vector4D<float> color = a * (1 - s) * (1 - t) + b * s * (1 - t) + c * (1 - s) * t + d * s * t;
+                    int index = (faceStartRow + y) * resultStride + x;
+                    halfResult[index] = color.As<Half>();
                 }
             }
         }
 
+        GC.KeepAlive(source);
         return result;
+    }
+
+    private static void RequireRgba16F(SKBitmap source)
+    {
+        if (source.ColorType != SKColorType.RgbaF16)
+            throw new ArgumentException("Expected an RGBA16F bitmap.", nameof(source));
     }
 
     /// <summary>
     /// Converts a vertical-cross layout image into the 6 cube map faces, stacked
     /// vertically into a single image of size (faceWidth, faceHeight * 6).
     /// </summary>
-    public static Image<TPixel> ConvertVerticalCrossToCubeMapFaces<TPixel>(Image<TPixel> b)
-        where TPixel : unmanaged, IPixel<TPixel>
+    public static SKBitmap ConvertVerticalCrossToCubeMapFaces(SKBitmap source)
     {
-        int faceWidth = b.Width / 3;
-        int faceHeight = b.Height / 4;
+        RequireRgba16F(source);
+        int faceWidth = source.Width / 3;
+        int faceHeight = source.Height / 4;
 
-        var cubemap = new Image<TPixel>(faceWidth, faceHeight * 6);
+        var cubemap = new SKBitmap(source.Info.WithSize(faceWidth, faceHeight * 6));
+        var pixels = source.GetPixelSpan();
+        var cubePixels = cubemap.GetPixelSpan();
+        int bytesPerPixel = source.BytesPerPixel;
+        int sourceStride = source.RowBytes;
+        int cubeStride = cubemap.RowBytes;
 
         /*
             ------
@@ -170,23 +182,18 @@ public static class UtilsCubemap
                         // CUBE_MAP_NEGATIVE_Z
                         case 5:
                             x = 2 * faceWidth - (i + 1);
-                            y = b.Height - (j + 1);
+                            y = source.Height - (j + 1);
                             break;
                     }
 
-                    cubemap[i, face * faceHeight + j] = b[x, y];
+                    var pixel = pixels.Slice(y * sourceStride + x * bytesPerPixel, bytesPerPixel);
+                    pixel.CopyTo(cubePixels.Slice((face * faceHeight + j) * cubeStride + i * bytesPerPixel, bytesPerPixel));
                 }
             }
         }
 
+        GC.KeepAlive(source);
         return cubemap;
-    }
-
-    public static Image<TPixel> ConvertEquirectangularMapToCubeMapFaces<TPixel>(Image<TPixel> b)
-        where TPixel : unmanaged, IPixel<TPixel>
-    {
-        using var cross = ConvertEquirectangularMapToVerticalCross(b);
-        return ConvertVerticalCrossToCubeMapFaces(cross);
     }
 
     public static void ConvolveLambertian(ReadOnlySpan<Vector3> data, int srcW, int srcH, int dstW, int dstH, Span<Vector3> output, int numMonteCarloSamples)
@@ -269,37 +276,32 @@ public static class UtilsCubemap
         }
     }
 
-    // Replaces the stb_image_resize CUBICBSPLINE resize used in the original C++.
-    // Note: ImageSharp's resampler does not expose stb's EDGE_WRAP mode, so the
-    // horizontal seam is handled with the default edge behaviour instead of wrapping.
     private static Vector3[] ResizeVec3(ReadOnlySpan<Vector3> data, int srcW, int srcH, int dstW, int dstH)
     {
-        using var image = new Image<RgbaVector>(srcW, srcH);
-        for (int y = 0; y < srcH; y++)
-        {
-            for (int x = 0; x < srcW; x++)
-            {
-                Vector3 v = data[y * srcW + x];
-                image[x, y] = new RgbaVector(v.X, v.Y, v.Z, 1.0f);
-            }
-        }
+        if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0 || data.Length < checked(srcW * srcH))
+            throw new ArgumentException("Expected positive dimensions and a complete source image.");
 
-        image.Mutate(ctx => ctx.Resize(new ResizeOptions
-        {
-            Size = new Size(dstW, dstH),
-            Sampler = KnownResamplers.Bicubic
-        }));
-
-        var result = new Vector3[dstW * dstH];
+        var result = new Vector3[checked(dstW * dstH)];
+        float scaleX = (float)srcW / dstW;
+        float scaleY = (float)srcH / dstH;
         for (int y = 0; y < dstH; y++)
         {
+            float sourceY = Math.Clamp((y + 0.5f) * scaleY - 0.5f, 0, srcH - 1);
+            int y0 = (int)sourceY;
+            int y1 = Math.Min(y0 + 1, srcH - 1);
+            var topRow = data.Slice(y0 * srcW, srcW);
+            var bottomRow = data.Slice(y1 * srcW, srcW);
+
             for (int x = 0; x < dstW; x++)
             {
-                RgbaVector px = image[x, y];
-                result[y * dstW + x] = new Vector3(px.R, px.G, px.B);
+                float sourceX = Math.Clamp((x + 0.5f) * scaleX - 0.5f, 0, srcW - 1);
+                int x0 = (int)sourceX;
+                int x1 = Math.Min(x0 + 1, srcW - 1);
+                var top = Vector3.Lerp(topRow[x0], topRow[x1], sourceX - x0);
+                var bottom = Vector3.Lerp(bottomRow[x0], bottomRow[x1], sourceX - x0);
+                result[y * dstW + x] = Vector3.Lerp(top, bottom, sourceY - y0);
             }
         }
-
         return result;
     }
 }

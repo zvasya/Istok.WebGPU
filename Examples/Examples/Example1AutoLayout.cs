@@ -4,8 +4,7 @@ using AssetManager;
 using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
 using Silk.NET.Maths;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using Examples.Utils;
 using Istok.WebGPU.View;
 using static Istok.WebGPU.LowLevel.WebGPUNative;
 
@@ -80,9 +79,8 @@ public class Example1AutoLayout : ExampleBase
             Console.WriteLine($"Created shader {(nuint) _Shader.Handle.Handle:X}");
         } //Load shader
 
-        Image<Rgba32> image;
         byte[] logoBytes = await _ResourcesProvider.LoadBytesAsync("Textures/WebGPU_logo.png");
-        image = Image.Load<Rgba32>(logoBytes);
+        using var image = TextureBitmap.Decode(logoBytes);
 
         unsafe
         {
@@ -116,7 +114,7 @@ public class Example1AutoLayout : ExampleBase
 
                 _TextureView = _Texture.CreateView(viewDescriptor);
 
-                FillTexture(_device, _Texture, image);
+                TextureBitmap.UploadRgba8(_device, _Texture, image);
             } //Create texture and texture view
 
             {
@@ -301,56 +299,6 @@ public class Example1AutoLayout : ExampleBase
 
             CreateSwapchain();
         }
-    }
-
-    private static unsafe void FillTexture(GPUDevice device, GPUTexture texture, Image<Rgba32> image)
-    {
-        var queue = device.GetQueue();
-
-        var commandEncoderDescriptor = new GPUCommandEncoderDescriptor();
-
-        var commandEncoder = device.CreateCommandEncoder(commandEncoderDescriptor);
-            
-            
-        image.ProcessPixelRows
-        (
-            x =>
-            {
-                for (int i = 0; i < x.Height; i++)
-                {
-                    var imageRow = x.GetRowSpan(i);
-
-                    var imageCopyTexture = new WGPUTexelCopyTextureInfo
-                    {
-                        texture  = texture.Handle,
-                        mipLevel = 0,
-                        origin   = new WGPUOrigin3D{ y = (uint)i},
-                        aspect   = WGPUTextureAspect.All,
-                    };
-
-                    var layout = new WGPUTexelCopyBufferLayout
-                    {
-                        bytesPerRow  = (uint) (x.Width * sizeof(Rgba32)),
-                        rowsPerImage = (uint) x.Height
-                    };
-                    // layout.Offset = layout.BytesPerRow * (uint) i;
-
-                    var extent = new WGPUExtent3D
-                    {
-                        width              = (uint) x.Width,
-                        height             = 1,
-                        depthOrArrayLayers = 1
-                    };
-
-                    fixed (void* dataPtr = imageRow)
-                        queue.WriteTexture(imageCopyTexture, dataPtr, (nuint) (sizeof(Rgba32) * imageRow.Length), layout, extent);
-                }
-            }
-        );
-
-        var commandBuffer = commandEncoder.Finish();
-            
-        queue.Submit(commandBuffer);
     }
 
     private unsafe void UpdateProjectionMatrix()

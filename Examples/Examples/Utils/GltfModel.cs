@@ -254,7 +254,7 @@ internal sealed record GltfModel(GltfModel.Vertex[] Vertices, uint[] Indices, Gl
                     Normal = normals == null ? Vector3.UnitY : new Vector3(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]),
                     Color = colors == null ? Vector4.One : new Vector4(colors[colorComponents * i],
                         colors[colorComponents * i + 1], colors[colorComponents * i + 2], colorComponents == 4 ? colors[colorComponents * i + 3] : 1),
-                    // ImageSharp and WebGPU both use top-left image coordinates; glTF UVs need no flip.
+                    // Decoded images and WebGPU both use top-left image coordinates; glTF UVs need no flip.
                     UV = uv == null ? Vector2.Zero : new Vector2(uv[2 * i], uv[2 * i + 1]),
                     UV1 = uv1 == null ? Vector2.Zero : new Vector2(uv1[2 * i], uv1[2 * i + 1]),
                 };

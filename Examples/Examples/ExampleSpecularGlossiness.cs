@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using AssetManager;
 using Examples.Utils;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
 using Istok.WebGPU.View;
@@ -85,11 +85,11 @@ public class ExampleSpecularGlossiness : ExampleBase
         _draws.Add(draw);
         var textures = new List<SampledTexture>();
         var material = model.Material;
-        textures.Add(SampledTexture.FromImage(_device, material.BaseColorTexture, true, new Rgba32(255, 255, 255, 255), mipmaps));
-        textures.Add(SampledTexture.FromImage(_device, material.MetallicRoughnessTexture, material.SpecularGlossiness, new Rgba32(255, 255, 255, 255), mipmaps));
-        textures.Add(SampledTexture.FromImage(_device, material.NormalTexture, false, new Rgba32(128, 128, 255, 255), mipmaps));
-        textures.Add(SampledTexture.FromImage(_device, material.OcclusionTexture, false, new Rgba32(255, 255, 255, 255), mipmaps));
-        textures.Add(SampledTexture.FromImage(_device, material.EmissiveTexture, true, new Rgba32(255, 255, 255, 255), mipmaps));
+        textures.Add(SampledTexture.FromImage(_device, material.BaseColorTexture, true, SKColors.White, mipmaps));
+        textures.Add(SampledTexture.FromImage(_device, material.MetallicRoughnessTexture, material.SpecularGlossiness, SKColors.White, mipmaps));
+        textures.Add(SampledTexture.FromImage(_device, material.NormalTexture, false, new SKColor(128, 128, 255), mipmaps));
+        textures.Add(SampledTexture.FromImage(_device, material.OcclusionTexture, false, SKColors.White, mipmaps));
+        textures.Add(SampledTexture.FromImage(_device, material.EmissiveTexture, true, SKColors.White, mipmaps));
         _textures.AddRange(textures);
         {
             WGPUVertexAttribute* attributes = stackalloc WGPUVertexAttribute[]

@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using AssetManager;
 using Examples.Utils;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
 using Istok.WebGPU.View;
@@ -240,7 +240,7 @@ public abstract class ExampleGLTFBase : ExampleBase
         {
             var texture = SampledTexture.FromImage(_device, sources[i], i is 0 or 4 || (HasSheen && i == 5) || (MaterialType == GLTFMaterialType.Specular && i == 8),
                 i == 2 || (MaterialType == GLTFMaterialType.Clearcoat && i == 7)
-                    ? new Rgba32(128, 128, 255, 255) : new Rgba32(255, 255, 255, 255), _mipmaps);
+                    ? new SKColor(128, 128, 255) : SKColors.White, _mipmaps);
             textures.Add(texture);
             _textures.Add(texture);
         }

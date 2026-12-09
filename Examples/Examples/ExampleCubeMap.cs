@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using AssetManager;
 using Examples.Utils;
 using Istok.Mathematics;
@@ -7,10 +6,6 @@ using Istok.WebGPU;
 using Istok.WebGPU.LowLevel;
 using Silk.NET.Maths;
 using Istok.WebGPU.View;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Advanced;
-using SixLabors.ImageSharp.Memory;
-using SixLabors.ImageSharp.PixelFormats;
 using static Istok.WebGPU.LowLevel.WebGPUNative;
 
 namespace Examples;
@@ -120,13 +115,11 @@ public class ExampleCubeMap : ExampleBase
 
 		depthFormat = WGPUTextureFormat.Depth32Float;
 
-		Image<RgbaVector> skybox;
 		byte[] skyboxBytes = await _ResourcesProvider.LoadBytesAsync("Textures/piazza_bologni_1k.png");
-		skybox = Image.Load<RgbaVector>(skyboxBytes);
+		using var skybox = TextureBitmap.DecodeRgba16F(skyboxBytes);
 
-		Image<Rgba32> image;
 		byte[] logoBytes = await _ResourcesProvider.LoadBytesAsync("Textures/WebGPU_logo.png");
-		image = Image.Load<Rgba32>(logoBytes);
+		using var image = TextureBitmap.Decode(logoBytes);
 
 		unsafe
 		{
@@ -232,8 +225,7 @@ public class ExampleCubeMap : ExampleBase
 
 			//Prepare and upload Skybox cubemap
 			{
-				var outSkybox = UtilsCubemap.ConvertEquirectangularMapToVerticalCross(skybox);
-				var cubemapSkybox = UtilsCubemap.ConvertVerticalCrossToCubeMapFaces(outSkybox);
+				using var cubemapSkybox = UtilsCubemap.ConvertEquirectangularMapToCubeMapFaces(skybox);
 
 				var cubemapSkyboxWidth = cubemapSkybox.Width;
 				var cubemapSkyboxHeight = cubemapSkybox.Height / 6;
@@ -261,42 +253,16 @@ public class ExampleCubeMap : ExampleBase
 					MaxAnisotropy = 1
 				});
 
-				uint bytesPerPixel = cubemapTex.Format.ElementSize();
-				uint bytesPerRow = (uint)(cubemapSkyboxWidth * bytesPerPixel);
-
-				IMemoryGroup<RgbaVector> pixelMemoryGroup = cubemapSkybox.GetPixelMemoryGroup();
-				RgbaVector[] destination1 = new RgbaVector[pixelMemoryGroup.TotalLength];
-				cubemapSkybox.CopyPixelDataTo(destination1);
-				Silk.NET.Maths.Vector4D<Half>[] destination = new Silk.NET.Maths.Vector4D<Half>[pixelMemoryGroup.TotalLength];
-
-				for (int i = 0; i < destination1.Length; i++)
-				{
-					RgbaVector rgbaVector = destination1[i];
-					destination[i] = new Vector4D<Half>((Half)rgbaVector.R, (Half)rgbaVector.G, (Half)rgbaVector.B, (Half)rgbaVector.A);
-				}
-
-				ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(destination);
-				fixed (byte* bytesPtr = bytes)
-				{
-					_device.Queue.WriteTexture(
-						new WGPUTexelCopyTextureInfo()
-						{
-							texture = cubemapTex,
-							mipLevel = 0,
-							origin = new WGPUOrigin3D(),
-							aspect = WGPUTextureAspect.All
-						},
-						bytesPtr,
-						(UIntPtr)bytes.Length,
-						new WGPUTexelCopyBufferLayout()
-						{
-							offset = 0,
-							bytesPerRow = bytesPerRow,
-							rowsPerImage = (uint)cubemapSkyboxHeight,
-						},
-						new WGPUExtent3D() { width = (uint)cubemapSkyboxWidth, height = (uint)cubemapSkyboxHeight, depthOrArrayLayers = 6 }
-					);
-				}
+				_device.Queue.WriteTexture(
+					new WGPUTexelCopyTextureInfo { texture = cubemapTex, aspect = WGPUTextureAspect.All },
+					(void*)cubemapSkybox.GetPixels(out var dataSize), (nuint)dataSize,
+					new WGPUTexelCopyBufferLayout
+					{
+						bytesPerRow = (uint)cubemapSkybox.RowBytes,
+						rowsPerImage = (uint)cubemapSkyboxHeight,
+					},
+					new WGPUExtent3D { width = (uint)cubemapSkyboxWidth, height = (uint)cubemapSkyboxHeight, depthOrArrayLayers = 6 });
+				GC.KeepAlive(cubemapSkybox);
 			} //Prepare and upload Skybox cubemap
 
 			//Prepare and upload main texture
@@ -311,34 +277,7 @@ public class ExampleCubeMap : ExampleBase
 				});
 				mainTexView = mainTex.CreateView();
 
-				Rgba32[] imageData = new Rgba32[image.Width * image.Height];
-				image.CopyPixelDataTo(imageData);
-
-				uint bytesPerPixel = mainTex.Format.ElementSize();
-				uint bytesPerRow = (uint)(image.Width * bytesPerPixel);
-
-				ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(imageData);
-				fixed (byte* bytesPtr = bytes)
-				{
-					_device.Queue.WriteTexture(
-						new WGPUTexelCopyTextureInfo()
-						{
-							texture = mainTex,
-							mipLevel = 0,
-							origin = new WGPUOrigin3D(),
-							aspect = WGPUTextureAspect.All
-						},
-						bytesPtr,
-						(UIntPtr)bytes.Length,
-						new WGPUTexelCopyBufferLayout()
-						{
-							offset = 0,
-							bytesPerRow = bytesPerRow,
-							rowsPerImage = (uint)image.Height,
-						},
-						new WGPUExtent3D() { width = (uint)image.Width, height = (uint)image.Height, depthOrArrayLayers = 1 }
-					);
-				}
+				TextureBitmap.UploadRgba8(_device, mainTex, image);
 			} //Prepare and upload main texture
 
 			{
